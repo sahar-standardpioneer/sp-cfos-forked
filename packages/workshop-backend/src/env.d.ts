@@ -75,6 +75,7 @@ declare global {
 
       // User avatar storage.
       AVATARS: KVNamespace;                // Workers KV for user avatar images
+      PREFERENCES_KV?: KVNamespace;        // Local KV storage exposed to Gadget code
 
       // Note: gatekeeper service bindings (GATEKEEPER_*) are intentionally NOT declared here. Core
       // discovers them generically by scanning env for the GATEKEEPER_ prefix (buildGatekeeperVendorMap)

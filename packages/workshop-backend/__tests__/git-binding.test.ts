@@ -342,10 +342,14 @@ describe("env.GIT presence", () => {
     // Observe the loopback targets rather than opaque service stubs.
     impl.makeBindingLoopback = (target: unknown) => target;
     seedGadget(impl, 100);
-    expect(impl.getEnvForLoader(100, { from: "gadget", gadgetId: 100 })).toEqual({
+    let expectedEnv: Record<string, unknown> = {
       GADGET: { type: "gadget", id: 100 },
       GIT: { type: "git" },
-    });
+    };
+    if (impl.env.PREFERENCES_KV) {
+      expectedEnv.PREFERENCES_KV = { type: "preferencesKv", id: 100 };
+    }
+    expect(impl.getEnvForLoader(100, { from: "gadget", gadgetId: 100 })).toEqual(expectedEnv);
 
     // A binding named GIT from before the name was reserved still wins.
     impl.storage.gatekeepers.put({ id: 1, resourceTitle: "Conn", class: {} as any, creationSpec: CONN_SPEC });
@@ -362,6 +366,27 @@ describe("env.GIT presence", () => {
     impl.storage.gatekeepers.put({ id: 1, resourceTitle: "Conn", class: {} as any, creationSpec: CONN_SPEC });
     expect(impl.getEnvForAgent(1, { GIT: { type: "workpiece", id: 1 } }, "exec-1"))
         .toEqual({ GIT: { type: "gatekeeper", id: 1, executionId: "exec-1" } });
+  }));
+
+  it("provides a Gadget-scoped preferences KV session", () => withImpl(async impl => {
+    let values = new Map<string, string>();
+    impl.env = {
+      ...impl.env,
+      PREFERENCES_KV: {
+        get: async (key: string) => values.get(key) ?? null,
+        put: async (key: string, value: string) => { values.set(key, value); },
+      },
+    };
+
+    let preferences = await impl.startGatekeeperSession(
+        { type: "preferencesKv", id: 100 }, { from: "gadget", gadgetId: 100 });
+    await preferences.put("name", "My Favorite");
+    expect(await preferences.get("name")).toBe("My Favorite");
+    expect([...values.keys()]).toEqual([`${impl.ctx.id.toString()}:100:name`]);
+
+    expect(() => impl.startGatekeeperSession(
+        { type: "preferencesKv", id: 100 }, { from: "gadget", gadgetId: 101 }))
+        .toThrow("Preferences KV is available only to its owning Gadget.");
   }));
 
   it("reserves the name for new gadget bindings", () => withImpl(async impl => {

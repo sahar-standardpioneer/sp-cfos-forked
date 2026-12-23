@@ -83,6 +83,7 @@ import {
 import { AgentGadgetInfo, AgentHooks, SeedBindingInfo, agentCodeChangeShape, alwaysAvailableResources, formatMissingBlueprintBindings, runAgent, summarizeArgs, type AgentStepChange, type AiChatMessageBodyWithModelData, type ChatHistory, type StepUsage, type WorktreeTurnAccess, type Steer, type StampedMessageFocus, GIT_BINDING_NAME } from "./agent";
 import { WorktreeSessionImpl } from "./worktree-session";
 import { GitImpl } from "./git-binding";
+import { PreferencesKvImpl } from "./preferences-kv-binding";
 import type { WorktreeGitPullHints, WorktreeReplicator } from "@gadgets/workshop-shared/worktree-replica";
 import { worktreeGitPull } from "./worktree-git";
 import { WorktreeReplicas, WorktreeReplicatorImpl } from "./worktree-replica";
@@ -4553,6 +4554,9 @@ class OverseerImpl implements AgentHooks {
     let env: Record<string, any> = {}
     let gadget = this.getGadgetRecord(gadgetId);
     env.GADGET = this.makeBindingLoopback({type: "gadget", id: gadgetId}, caller);
+    if (this.env.PREFERENCES_KV) {
+      env.PREFERENCES_KV = this.makeBindingLoopback({type: "preferencesKv", id: gadgetId}, caller);
+    }
     // Before the named bindings, so an edge named GIT from before the name was reserved still
     // shadows it (see bindWorkpiece). The agent's describeBinding tool mirrors this order when
     // describing a gadget's bindings (see describeBinding in agent.ts).
@@ -8290,6 +8294,16 @@ class OverseerImpl implements AgentHooks {
 
       case "git":
         return Promise.resolve(new GitImpl(this, () => this.#gitAuthorFor(caller)));
+
+      case "preferencesKv": {
+        if (caller.from !== "gadget" || caller.gadgetId !== target.id) {
+          throw new Error("Preferences KV is available only to its owning Gadget.");
+        }
+        let namespace = this.env.PREFERENCES_KV;
+        if (!namespace) throw new Error("The PREFERENCES_KV binding is not configured.");
+        return Promise.resolve(new PreferencesKvImpl(
+            namespace, `${this.ctx.id.toString()}:${target.id}`));
+      }
 
       default:
         target satisfies never;
@@ -15604,6 +15618,10 @@ type BindingLoopbackTarget = {
 } | {
   // The `env.GIT` binding (see git-binding.ts).
   type: "git";
+} | {
+  // A Gadget-scoped view of the backend's local preferences KV namespace.
+  type: "preferencesKv";
+  id: WorkpieceId;
 } | {
   // A gadget binding's `exports` in the agent's executeCode env (see exports-session.ts).
   type: "exports";
