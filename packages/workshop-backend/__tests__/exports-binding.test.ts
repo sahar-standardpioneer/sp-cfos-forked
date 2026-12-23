@@ -72,11 +72,16 @@ describe("gadget bindings in the agent's env", () => {
     });
 
     // A gadget's own env keeps direct RPC stubs and offers no exports.
-    expect(impl.getEnvForLoader(100, { from: "gadget", gadgetId: 100 })).toEqual({
+    let expectedGadgetEnv: Record<string, unknown> = {
       GADGET: { type: "gadget", id: 100 },
       GIT: { type: "git" },
       DB: { type: "gatekeeper", id: 5 },
-    });
+    };
+    if (impl.env.PREFERENCES_KV) {
+      expectedGadgetEnv.PREFERENCES_KV = { type: "preferencesKv", id: 100 };
+    }
+    expect(impl.getEnvForLoader(100, { from: "gadget", gadgetId: 100 }))
+        .toEqual(expectedGadgetEnv);
   }));
 
   it("export only the agent's chat, and only to the agent", () => withImpl(async impl => {
